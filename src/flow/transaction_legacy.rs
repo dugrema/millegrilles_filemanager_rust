@@ -18,7 +18,7 @@ use millegrilles_common_rust::mongo_dao::MongoDaoTyped;
 use millegrilles_common_rust::mongodb::Cursor;
 use millegrilles_common_rust::mongodb::options::{DeleteManyModel, InsertOneModel, UpdateManyModel, UpdateOneModel, WriteModel};
 use millegrilles_common_rust::multibase::Base;
-use millegrilles_common_rust::multihash::Code;
+use millegrilles_common_rust::multihash_codetable::Code;
 use millegrilles_common_rust::tokio_stream::StreamExt;
 use millegrilles_common_rust::tracing::{debug, error, warn};
 use millegrilles_common_rust::v3::models::{TransactionOperationAggregator, TransactionWrapper};

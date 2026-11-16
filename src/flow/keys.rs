@@ -136,12 +136,12 @@ pub async fn fetch_decryption_information<M>(
                     decryption: CleSecreteSerialisee {
                         cle_secrete_base64: Default::default(), // Placeholder
                         cle_id: match row.cle_id {
-                            Some(inner) => Some(inner.as_str().try_into().map_err(|()| CommonError::Str("Error mapping key_id to 128 chars"))?),
-                            None => Some(row.fuuid.as_str().try_into().map_err(|()| CommonError::Str("Error mapping key_id to 128 chars"))?),  // Old key type
+                            Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),
+                            None => Some(row.fuuid.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),  // Old key type
                         },
                         format: row.format,
-                        nonce: match row.nonce { Some(inner) => Some(inner.as_str().try_into().map_err(|()| CommonError::Str("Error mapping nonce to 64 chars"))?), None => None },
-                        verification: match row.verification { Some(inner) => Some(inner.as_str().try_into().map_err(|()| CommonError::Str("Error mapping nonce to 128 chars"))?), None => None },
+                        nonce: match row.nonce { Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping nonce to 64 chars"))?), None => None },
+                        verification: match row.verification { Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping nonce to 128 chars"))?), None => None },
                     },
                     filesize: row.taille,
                     mimetype: row.mimetype,
@@ -183,17 +183,17 @@ pub async fn fetch_decryption_information<M>(
                                 decryption: CleSecreteSerialisee {
                                     cle_secrete_base64: Default::default(), // Placeholder
                                     cle_id: match video_item.cle_id.as_ref() {
-                                        Some(inner) => Some(inner.as_str().try_into().map_err(|()| CommonError::Str("Error mapping key_id to 128 chars"))?),
-                                        None => Some(row.fuuid.as_str().try_into().map_err(|()| CommonError::Str("Error mapping key_id to 128 chars"))?),  // Old key type
+                                        Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),
+                                        None => Some(row.fuuid.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),  // Old key type
                                     },
                                     format,
                                     nonce: match video_item.nonce.as_ref() {
-                                        Some(inner) => Some(inner.as_str().try_into().map_err(|()| CommonError::Str("Error mapping nonce to 64 chars"))?),
+                                        Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping nonce to 64 chars"))?),
                                         None => match video_item.header.as_ref() {
                                             Some(inner) => {
                                                 // Legacy support - the header has the "m" multibase base64 marker, remove it
                                                 let nonce = &inner[1..];
-                                                Some(nonce.try_into().map_err(|()| CommonError::Str("Error mapping nonce to 64 chars"))?)
+                                                Some(nonce.try_into().map_err(|_| CommonError::Str("Error mapping nonce to 64 chars"))?)
                                             },
                                             None => return Err(CommonError::Str("Missing nonce/header decryption information for video"))
                                         }
