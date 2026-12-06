@@ -22,6 +22,7 @@ use millegrilles_common_rust::v3::impls::filehost_service::FilehostServiceImpl;
 use millegrilles_common_rust::v3::impls::format_service::FormatServiceImpl;
 use millegrilles_common_rust::v3::impls::messaging_service::MessagingServiceImpl;
 use millegrilles_common_rust::v3::impls::security_service::SecurityServiceImpl;
+use millegrilles_common_rust::v3::models::BackupPrivateKeys;
 use millegrilles_common_rust::v3::{ChiffrageService, ConfigService, MessagingService};
 use std::sync::Arc;
 
@@ -33,7 +34,7 @@ pub struct AppContext {
 }
 
 impl AppContext {
-    pub async fn new(cli: &Cli, master_key: Option<PKey<Private>>) -> Result<AppContext, CommonError> {
+    pub async fn new(cli: &Cli, master_key: Option<PKey<Private>>, backup_keys: Option<BackupPrivateKeys>) -> Result<AppContext, CommonError> {
         // Shutdown/cancel semantics
         let shutdown_token = CancellationToken::new();
         let mut join_set = JoinSet::new();
@@ -119,6 +120,7 @@ impl AppContext {
             cli.restore,
             cli.noresume,
             master_key,
+            backup_keys,
         ).await?;
 
         Ok(AppContext {
@@ -162,6 +164,7 @@ async fn start_threads(
     is_restoring: bool,
     no_resume: bool,
     master_key: Option<PKey<Private>>,
+    backup_keys: Option<BackupPrivateKeys>,
 ) -> Result<(), CommonError> {
 
     // Connect to RabbitMQ (throws error on failure).
@@ -179,16 +182,24 @@ async fn start_threads(
         // Spawn consumer threads
         app_service.start(join_set, inbound.clone(), shutdown_token.clone())?;
     } else {
-        let master_key = match master_key {
-            Some(key) => key,
-            None => panic!("Master key not provided for restoring, aborting")
-        };
+        // Restoration requires at least one decryption material: the CA master
+        // key (legacy path) and/or the system backup private keys (D-022
+        // re-derivation path). Mirrors the KeyMaster pattern.
+        if master_key.is_none() && backup_keys.is_none() {
+            panic!("No restoration material provided: pass --capath (CA master key) and/or --backup-x448-path/--backup-mlkem-path (system backup keys)")
+        }
         info!("Not starting consumer threads - restoring from backup");
         let shutdown_token_clone = shutdown_token.clone();
         let messaging_clone = messaging.clone();
         join_set.spawn(async move {
             messaging_clone.is_ready().await.expect("Messaging init error");
-            restore_from_backup(app_service, no_resume, &master_key, shutdown_token_clone).await
+            restore_from_backup(
+                app_service,
+                no_resume,
+                master_key.as_ref(),
+                backup_keys.as_ref(),
+                shutdown_token_clone,
+            ).await
         });
     }
 
