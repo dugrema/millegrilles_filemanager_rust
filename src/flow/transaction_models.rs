@@ -510,6 +510,9 @@ pub async fn get_complete_copy<M>(
                 let decryption = DechiffrageInterMillegrilleOwned {
                     cle_id: version.cle_id,
                     cles: None,
+                    // structfix D-033: map V2 structuree (clesV2) — ce chemin
+                    // legacy ne porte que des entrees V1.
+                    cles_v2: None,
                     compression: None,
                     format: format_str.to_string(),
                     hachage: None,

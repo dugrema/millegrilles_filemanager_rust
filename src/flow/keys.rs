@@ -1,5 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use millegrilles_common_rust::common_messages::{RequeteDechiffrage, ResponseRequestDechiffrageV2Cle};
+use millegrilles_common_rust::common_messages::RequeteDechiffrage;
 use millegrilles_common_rust::constantes::{Securite, COMMANDE_AJOUTER_CLE_DOMAINES, DOMAINE_NOM_MAITREDESCLES, MAITREDESCLES_REQUETE_DECHIFFRAGE_V2};
 use millegrilles_common_rust::error::Error as CommonError;
 use millegrilles_common_rust::generateur_messages::RoutageMessageAction;
@@ -21,19 +21,15 @@ use crate::constants::DOMAIN_NAME;
 use crate::external::mongo::*;
 use crate::external::mongo_struct::{MediaOwnedRow, NodeFichierVersionOwned};
 
-/// Convert to older key format
-pub fn convert_decrypted_key_into_v2(key: DecryptedKey) -> Result<ResponseRequestDechiffrageV2Cle, CommonError> {
-    Ok(ResponseRequestDechiffrageV2Cle {
-        cle_secrete_base64: key.key.cle_secrete_base64.to_string(),
-        cle_id: match key.key.cle_id.as_ref() { Some(value) => Some(value.to_string()), None => None },
-        format: key.key.format.clone(),
-        nonce: match key.key.nonce.as_ref() { Some(value) => Some(value.to_string()), None => None },
-        verification: match key.key.verification.as_ref() { Some(value) => Some(value.to_string()), None => None },
-        signature: key.signature,
-    })
+/// structfix D-033: `ResponseRequestDechiffrageV2Cle` et `CleSecreteSerialisee`
+/// ont convergé en une seule struct — la conversion est désormais une
+/// identification (`DecryptedKey.key`). La signature est retirée du fil
+/// (obsolete): les cles sont identifiées par leur `keyId`.
+pub fn convert_decrypted_key_into_v2(key: DecryptedKey) -> Result<CleSecreteSerialisee, CommonError> {
+    Ok(key.key)
 }
 
-pub fn convert_decrypted_key_vec_into_v2(keys: Vec<DecryptedKey>) -> Result<Vec<ResponseRequestDechiffrageV2Cle>, CommonError> {
+pub fn convert_decrypted_key_vec_into_v2(keys: Vec<DecryptedKey>) -> Result<Vec<CleSecreteSerialisee>, CommonError> {
     let mut converted_keys = Vec::with_capacity(keys.len());
     for key in keys {
         converted_keys.push(convert_decrypted_key_into_v2(key)?);
@@ -68,12 +64,12 @@ pub async fn allow_key_decryption(
 ) -> Result<(), CommonError> {
 
     // let cle_id = inner.cle_id;
+    // structfix D-033: RequeteDechiffrage unifie — `cle_ids` → `keyIds`;
+    // champs `liste_hachage_bytes`/`inclure_signature` supprimes (obsolete).
     let request = RequeteDechiffrage {
         domaine: DOMAIN_NAME.to_string(),
-        liste_hachage_bytes: None,
-        cle_ids: Some(key_ids),
+        key_ids: Some(key_ids),
         certificat_rechiffrage: Some(certificate.chaine_pem()?),
-        inclure_signature: None,
     };
 
     // Extract reply information, keymaster will reply directly
@@ -134,8 +130,10 @@ pub async fn fetch_decryption_information<M>(
                 FileDecryptionInformation {
                     fuuid: row.fuuid.clone(),
                     decryption: CleSecreteSerialisee {
-                        cle_secrete_base64: Default::default(), // Placeholder
-                        cle_id: match row.cle_id {
+                        // structfix D-033: `cle_secrete_base64` → `secret_base64`,
+                        // `cle_id` → `keyId` (valeurs legacy V1 conservées, A1).
+                        secret_base64: Default::default(), // Placeholder
+                        keyId: match row.cle_id {
                             Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),
                             None => Some(row.fuuid.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),  // Old key type
                         },
@@ -181,8 +179,8 @@ pub async fn fetch_decryption_information<M>(
                             FileDecryptionInformation {
                                 fuuid: video_item.fuuid_video.clone(),
                                 decryption: CleSecreteSerialisee {
-                                    cle_secrete_base64: Default::default(), // Placeholder
-                                    cle_id: match video_item.cle_id.as_ref() {
+                                    secret_base64: Default::default(), // Placeholder
+                                    keyId: match video_item.cle_id.as_ref() {
                                         Some(inner) => Some(inner.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),
                                         None => Some(row.fuuid.as_str().try_into().map_err(|_| CommonError::Str("Error mapping key_id to 128 chars"))?),  // Old key type
                                     },
@@ -218,28 +216,29 @@ pub async fn fetch_decryption_information<M>(
     // Make a deduped list of key_ids
     let mut key_ids = HashSet::with_capacity(fuuids.len());
     for value in response_map.values() {
-        if let Some(key_id) = value.decryption.cle_id.as_ref() {
+        if let Some(key_id) = value.decryption.keyId.as_ref() {
             key_ids.insert(key_id.to_string());
         }
     }
 
     // Retrieve decryption keys
-    let keys = outbound.get_keys(DOMAIN_NAME, key_ids.into_iter().collect(), None).await?;
+    // structfix D-033: get_keys(domain, key_ids) — parametre `inclure_signature` supprime.
+    let keys = outbound.get_keys(DOMAIN_NAME, key_ids.into_iter().collect()).await?;
 
-    // Create map of response keys, by cle_id.
+    // Create map of response keys, by keyId.
     let mut decrypted_key_map = HashMap::with_capacity(keys.len());
     for key in keys {
-        if let Some(cle_id) = key.key.cle_id.as_ref() {
-            decrypted_key_map.insert(cle_id.clone(), key);
+        if let Some(key_id) = key.key.keyId.as_ref() {
+            decrypted_key_map.insert(key_id.clone(), key);
         }
     }
 
     // Inject decrypted keys to matching key_ids in the map
     for value in response_map.values_mut() {
-        if let Some(cle_id) = value.decryption.cle_id.as_ref() {
-            match decrypted_key_map.get(cle_id) {
+        if let Some(key_id) = value.decryption.keyId.as_ref() {
+            match decrypted_key_map.get(key_id) {
                 Some(key) => {
-                    value.decryption.cle_secrete_base64 = key.key.cle_secrete_base64.clone();
+                    value.decryption.secret_base64 = key.key.secret_base64.clone();
                     // Legacy format, copy over key information
                     if value.decryption.nonce.is_none() {
                         value.decryption.nonce = key.key.nonce.clone();

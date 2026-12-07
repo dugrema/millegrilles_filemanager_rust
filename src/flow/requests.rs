@@ -13,7 +13,7 @@ use millegrilles_common_rust::bson::doc;
 use millegrilles_common_rust::certificats::VerificateurPermissions;
 use millegrilles_common_rust::chrono::serde::ts_seconds;
 use millegrilles_common_rust::chrono::{DateTime, Utc};
-use millegrilles_common_rust::common_messages::ResponseRequestDechiffrageV2Cle;
+use millegrilles_common_rust::millegrilles_cryptographie::chiffrage_cles::CleSecreteSerialisee;
 use millegrilles_common_rust::constantes::{DELEGATION_GLOBALE_PROPRIETAIRE, ROLE_SOLR_RELAI, RolesCertificats, Securite};
 use millegrilles_common_rust::error::Error as CommonError;
 use millegrilles_common_rust::generateur_messages::{RoutageMessageAction, RoutingValidation};
@@ -111,7 +111,7 @@ struct RequestSyncDirectoryResponseFile {
     stats: Option<Vec<ResultatStatistiquesRow>>,
     files: Vec<ResponseFichierRepVersion>,
     breadcrumb: Option<Vec<ResponseFichierRepVersion>>,
-    keys: Option<Vec<ResponseRequestDechiffrageV2Cle>>,
+    keys: Option<Vec<CleSecreteSerialisee>>,
     deleted_tuuids: Option<Vec<String>>,
     complete: bool,
 }
@@ -244,7 +244,7 @@ async fn request_sync_directory<M>(
     // Convert &String to String for request.
     if ! keys.is_empty() {
         let keys = keys.into_iter().map(|k| k.to_string()).collect();
-        let key_response = outbound.get_keys(DOMAIN_NAME, keys, None).await?;
+        let key_response = outbound.get_keys(DOMAIN_NAME, keys).await?;
         let mut decryption_key_type = Vec::new();
         for k in key_response {
             decryption_key_type.push(convert_decrypted_key_into_v2(k)?);
@@ -383,7 +383,7 @@ struct RequestFilesByTuuid {
 #[derive(Serialize)]
 struct ResponseFilesByTuuids {
     files: Vec<ResponseFichierRepVersion>,
-    keys: Option<Vec<ResponseRequestDechiffrageV2Cle>>,
+    keys: Option<Vec<CleSecreteSerialisee>>,
 }
 
 async fn request_files_by_tuuid<M>(
@@ -449,7 +449,7 @@ async fn request_files_by_tuuid<M>(
     // Convert &String to String for request.
     if ! keys.is_empty() {
         let keys = keys.into_iter().map(|k| k.to_string()).collect();
-        let key_response = outbound.get_keys(DOMAIN_NAME, keys, None).await?;
+        let key_response = outbound.get_keys(DOMAIN_NAME, keys).await?;
         let mut decryption_key_type = Vec::new();
         for k in key_response {
             decryption_key_type.push(convert_decrypted_key_into_v2(k)?);
@@ -730,7 +730,7 @@ struct SearchResult {
 struct RequestSearchIndexV2Response {
     ok: bool,
     files: Option<Vec<ResponseFichierRepVersion>>,
-    keys: Option<Vec<ResponseRequestDechiffrageV2Cle>>,
+    keys: Option<Vec<CleSecreteSerialisee>>,
     search_results: SearchResultContent,
 }
 
@@ -835,7 +835,7 @@ async fn search_index<M>(
                 }
             }
             let cle_ids: Vec<String> = cle_ids.into_iter().collect();
-            let keys = outbound.get_keys(DOMAIN_NAME, cle_ids, None).await?;
+            let keys = outbound.get_keys(DOMAIN_NAME, cle_ids).await?;
             let keys = convert_decrypted_key_vec_into_v2(keys)?;
             response.keys = Some(keys);
         } else {

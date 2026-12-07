@@ -13,7 +13,7 @@ use millegrilles_common_rust::generateur_messages::RoutageMessageAction;
 use millegrilles_common_rust::mongodb::options::ReturnDocument;
 use millegrilles_common_rust::tracing::{debug, error, info, warn};
 use millegrilles_common_rust::bson::serde_helpers::datetime::FromChrono04DateTime;
-use millegrilles_common_rust::common_messages::ResponseRequestDechiffrageV2Cle;
+use millegrilles_common_rust::millegrilles_cryptographie::chiffrage_cles::CleSecreteSerialisee;
 use millegrilles_common_rust::mongo_serde::option_chrono_04_datetime;
 use millegrilles_common_rust::mongodb::{ClientSession, Collection};
 use millegrilles_common_rust::tokio_stream::StreamExt;
@@ -326,7 +326,7 @@ pub struct LeaseVersionMedia {
 pub struct VersionLeasesResponse {
     ok: bool,
     leases: Vec<LeaseVersionMedia>,
-    secret_keys: Vec<ResponseRequestDechiffrageV2Cle>,
+    secret_keys: Vec<CleSecreteSerialisee>,
 }
 
 pub async fn get_batch_of_fichiersversion_leases<M>(
@@ -430,9 +430,9 @@ pub async fn lease_batch_fichiersversion<M>(
 pub async fn get_decrypted_keys_by_id(
     outbound: &MessageOutboundFacade,
     keys: &Vec<&str>
-) -> Result<Vec<ResponseRequestDechiffrageV2Cle>, CommonError> {
+) -> Result<Vec<CleSecreteSerialisee>, CommonError> {
     let key_ids: Vec<String> = keys.iter().map(|k| k.to_string()).collect();
-    let keys = outbound.get_keys(DOMAIN_NAME, key_ids, None).await?;
+    let keys = outbound.get_keys(DOMAIN_NAME, key_ids).await?;
     let mut secret_keys = Vec::with_capacity(keys.len());
     for k in keys {
         secret_keys.push(convert_decrypted_key_into_v2(k)?);
@@ -485,7 +485,7 @@ pub struct LeaseResponse {
 pub struct LeasesResponse {
     ok: bool,
     leases: Vec<LeaseResponse>,
-    secret_keys: Vec<ResponseRequestDechiffrageV2Cle>,
+    secret_keys: Vec<CleSecreteSerialisee>,
 }
 
 /// Lease a batch of files for indexing (AI indexing)
@@ -1105,7 +1105,7 @@ async fn create_missing_jobs_media<M>(
                     let cle_id = fuuid;
 
                     // Values for format and header (nonce) are available directly from the key.
-                    let mut key_information = outbound.get_keys(DOMAIN_NAME, vec![cle_id.to_string()], None).await?;
+                    let mut key_information = outbound.get_keys(DOMAIN_NAME, vec![cle_id.to_string()]).await?;
                     if key_information.len() == 1 {
                         let key = key_information.pop().expect("pop key_information");
                         match (key.key.format.as_ref(), key.key.nonce.as_ref()) {
