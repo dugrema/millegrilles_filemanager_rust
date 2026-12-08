@@ -62,6 +62,6 @@ secrets:
   filemanager:
     file: ${MILLEGRILLES_ROOT}/secrets/filemanager.pem
   filemanager_xkey:
-    file: ${MILLEGRILLES_ROOT}/secrets/coretopology.xkey.pem
+    file: ${MILLEGRILLES_ROOT}/secrets/filemanager.xkey.pem
   passwd_redis:
     file: ${MILLEGRILLES_ROOT}/secrets/redis.txt
