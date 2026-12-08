@@ -2704,6 +2704,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "millegrilles_common_rust"
 version = "2026.8.16"
+source = "git+https://git.maple.maceroc.com/millegrilles_common_rust.git?branch=x25519_refact2026#d705d79783937a1cb378c3f890a708f52a4433dd"
 dependencies = [
  "async-compression",
  "async-trait",
