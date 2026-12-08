@@ -262,6 +262,7 @@ async fn job_get_key<M>(
             if let Err(e) = allow_key_decryption(
                 messaging,
                 format,
+                outbound,
                 vec![inner.cle_id],
                 wrapper.delivery_info.clone(),
                 wrapper.certificate.as_ref()

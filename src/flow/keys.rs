@@ -13,8 +13,9 @@ use millegrilles_common_rust::millegrilles_cryptographie::x509::EnveloppeCertifi
 use millegrilles_common_rust::mongo_dao::MongoDaoTyped;
 use millegrilles_common_rust::serde_json;
 use millegrilles_common_rust::tokio_stream::StreamExt;
-use millegrilles_common_rust::tracing::debug;
+use millegrilles_common_rust::tracing::{debug, warn};
 use millegrilles_common_rust::v3::facades::message_outbound::MessageOutboundFacade;
+use millegrilles_common_rust::v3::models::ErrorMessage;
 use millegrilles_common_rust::v3::impls::rabbitmq_consumer::DeliveryInfo;
 use serde::Serialize;
 use crate::constants::DOMAIN_NAME;
@@ -58,10 +59,23 @@ pub async fn relay_attached_key(
 pub async fn allow_key_decryption(
     messaging: &dyn MessagingService,
     format: &dyn FormatService,
+    outbound: &MessageOutboundFacade,
     key_ids: Vec<String>,
     delivery_info: DeliveryInfo,
     certificate: &EnveloppeCertificat
 ) -> Result<(), CommonError> {
+
+    // structfix fail-fast (equivalent cote client de la gate WS-2 / D-029): le
+    // certificat de rechiffrage doit porter l'extension X-Key — KeyMaster (mode
+    // V2-only) repond 401 (KeyDecryptionRefused) sinon. Rejeter localement avec
+    // 401 au lieu de relayer (pas de round-trip inutile, message identique a la
+    // gate KeyMaster). Le job de conversion reste a l'etat courant — comportement
+    // identique a un 401 renvoye par KeyMaster.
+    if certificate.get_x_key()?.is_none() {
+        warn!("allow_key_decryption: certificat de rechiffrage sans extension X-Key — rejection 401");
+        outbound.respond(delivery_info.clone(), ErrorMessage::err_code(401, "Access denied: X-Key required")).await?;
+        return Ok(());
+    }
 
     // let cle_id = inner.cle_id;
     // structfix D-033: RequeteDechiffrage unifie — `cle_ids` → `keyIds`;
