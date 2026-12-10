@@ -911,11 +911,14 @@ pub async fn delete_file_reps_v3(
 
     let mut models = Vec::with_capacity(6);
 
+    let mut size_counter: usize = 0;
+
     // Start with subfiles - they get removed from the versions collectino only,
     // the directories handling already covers the filerep collection.
     if let Some(files) = transaction.subfiles {
         debug!("transaction_delete_v3 Delete subfiles: {:?}", files);
         // Mark all listed files as deleted.
+        size_counter += files.len();
 
         let version_filtre = doc!{ FIELD_TUUIDS: { "$in": &files } };
         let version_ops = doc!{"$pullAll": { FIELD_TUUIDS: &files }, "$currentDate": { FIELD_DATE_MODIFIED: true } };
@@ -949,6 +952,7 @@ pub async fn delete_file_reps_v3(
     // Handle subdirectories first
     if let Some(subdirectories) = transaction.subdirectories {
         debug!("transaction_delete_v3 Delete subdirectories: {:?}", subdirectories);
+        size_counter += subdirectories.len() * 10;  // Assign arbitrary weight of 10 per subdir
 
         // Mark all the files as indirectly deleted in the rep collection
         let filtre_rep = doc! {
@@ -991,6 +995,7 @@ pub async fn delete_file_reps_v3(
     // Directories being directly targeted by the delete command
     if let Some(directories) = transaction.directories {
         debug!("transaction_delete_v3 Delete directories: {:?}", directories);
+        size_counter += directories.len() * 10;  // Assign arbitrary weight of 10 per subdir
 
         // Mark all the files as indirectly deleted in the rep collection
         let filtre_rep = doc! {
@@ -1032,6 +1037,7 @@ pub async fn delete_file_reps_v3(
     if let Some(files) = transaction.files {
         debug!("transaction_delete_v3 Delete files: {:?}", files);
         // Mark all listed files as deleted.
+        size_counter += files.len();
 
         let version_filtre = doc!{ FIELD_TUUIDS: {"$in": &files} };
         let version_ops = doc!{"$pullAll": { FIELD_TUUIDS: &files }, "$currentDate": { FIELD_DATE_MODIFIED: true } };
@@ -1063,6 +1069,9 @@ pub async fn delete_file_reps_v3(
 
     let mut aggregator = TransactionOperationAggregator::new();
     aggregator.ordered = Some(models);
+
+    // Recommend flushing immediately in case this is a large operation (weight of more than 50)
+    aggregator.flush = size_counter > 50;
 
     Ok(aggregator)
 }
